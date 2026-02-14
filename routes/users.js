@@ -1,67 +1,46 @@
 const express = require('express');
 const router = express.Router();
 
-// Supabase client (loaded from .env)
 const { createClient } = require('@supabase/supabase-js');
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY);
 
-// Register a new user
+// Register a new user (real Supabase auth)
 router.post('/register', async (req, res) => {
   const { email, password, full_name, role } = req.body;
 
-  // Basic validation
   if (!email || !password) {
     return res.status(400).json({ message: 'Email and password are required' });
   }
 
   try {
-    // Sign up with Supabase auth
-    const { data: authData, error: authError } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
-        data: {
-          full_name: full_name || email.split('@')[0],
-          role: role || 'student'
-        }
+        data: { full_name: full_name || email.split('@')[0], role: role || 'student' }
       }
     });
 
-    if (authError) {
-      return res.status(400).json({ message: authError.message });
-    }
-
-    // Save extra profile data to 'profiles' table
-    const { error: profileError } = await supabase
-      .from('profiles')
-      .insert({
-        id: authData.user.id,
-        full_name: full_name || email.split('@')[0],
-        role: role || 'student'
-      });
-
-    if (profileError) {
-      return res.status(500).json({ message: profileError.message });
-    }
+    if (error) return res.status(400).json({ message: error.message });
 
     res.status(201).json({
-      message: 'User registered successfully',
+      message: 'User registered successfully – confirm email to login',
       user: {
-        id: authData.user.id,
-        email: authData.user.email,
+        id: data.user.id,
+        email: data.user.email,
         role: role || 'student'
-      }
+      },
+      token: data.session?.access_token // Add token if available
     });
   } catch (err) {
-    res.status(500).json({ message: 'Server error during registration', error: err.message });
+    res.status(500).json({ message: 'Server error', error: err.message });
   }
 });
 
-// Login
+// Login (real Supabase auth)
 router.post('/login', async (req, res) => {
   const { email, password } = req.body;
 
-  // Basic validation
   if (!email || !password) {
     return res.status(400).json({ message: 'Email and password are required' });
   }
@@ -72,9 +51,7 @@ router.post('/login', async (req, res) => {
       password
     });
 
-    if (error) {
-      return res.status(401).json({ message: error.message });
-    }
+    if (error) return res.status(401).json({ message: error.message });
 
     res.json({
       message: 'Login successful',
@@ -86,7 +63,7 @@ router.post('/login', async (req, res) => {
       }
     });
   } catch (err) {
-    res.status(500).json({ message: 'Server error during login', error: err.message });
+    res.status(500).json({ message: 'Server error', error: err.message });
   }
 });
 
